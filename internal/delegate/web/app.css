@@ -1,0 +1,42 @@
+:root {
+  --bg: #fafafa; --fg: #1d1d1f; --muted: #6b6b70; --card: #fff; --line: #e3e3e6;
+  --ok: #1f8a4c; --bad: #c62828; --run: #1565c0; --warn: #b26a00; --log-bg: #f3f3f5;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141416; --fg: #e8e8ea; --muted: #9a9aa2; --card: #1d1d21; --line: #2c2c33;
+    --ok: #4cc38a; --bad: #ef6b6b; --run: #64a8ff; --warn: #f0b35a; --log-bg: #0f0f11;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; align-items: baseline; gap: .75rem; padding: .75rem 1rem;
+  border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 1; }
+header a { color: inherit; text-decoration: none; font-weight: 600; }
+#machine { color: var(--muted); font-size: .85rem; }
+main { padding: .75rem 1rem 2rem; max-width: 1100px; margin: 0 auto; }
+ul#runs { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
+ul#runs a { display: block; padding: .65rem .8rem; background: var(--card); border: 1px solid var(--line);
+  border-radius: 10px; color: inherit; text-decoration: none; }
+ul#runs a:hover { border-color: var(--run); }
+.title { font-weight: 600; overflow-wrap: anywhere; }
+.meta { color: var(--muted); font-size: .85rem; display: flex; flex-wrap: wrap; gap: .15rem .6rem; margin-top: .15rem; }
+.badge { display: inline-block; font-size: .75rem; font-weight: 600; padding: .05rem .45rem; border-radius: 999px;
+  border: 1px solid currentColor; margin-right: .4rem; vertical-align: 1px; }
+.s-running { color: var(--run); } .s-succeeded { color: var(--ok); } .s-failed, .s-lost { color: var(--bad); }
+.s-cancelled { color: var(--muted); }
+.quiet { color: var(--warn); font-weight: 600; }
+.muted { color: var(--muted); } .small { font-size: .8rem; } .mono { font-family: ui-monospace, Consolas, monospace; }
+.warn { color: var(--warn); font-size: .85rem; }
+.run-head h1 { font-size: 1.15rem; margin: .25rem 0; overflow-wrap: anywhere; }
+details { margin-top: .35rem; }
+summary { cursor: pointer; }
+#run-cmd { margin-top: .25rem; overflow-wrap: anywhere; }
+.toolbar { display: flex; gap: 1rem; align-items: center; margin: .75rem 0 .5rem; font-size: .9rem; }
+.toolbar a { color: var(--run); }
+pre#log { background: var(--log-bg); border: 1px solid var(--line); border-radius: 8px; padding: .6rem .75rem;
+  margin: 0; font: 12.5px/1.4 ui-monospace, Consolas, "Cascadia Mono", monospace; overflow-x: auto;
+  min-height: 40vh; }
+pre#log.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+code { font-family: ui-monospace, Consolas, monospace; }
