@@ -17,6 +17,15 @@ Two capabilities, both built from a single pair of Go binaries
   preferences) out of one project and reuse them in any other, existing or new,
   via a shared catalog and two Claude skills (`/distill`, `/distill-apply`).
 
+For delegating work to other coding agents:
+
+- **[claude-delegate](docs/claude-delegate.md)**: supervises the coding agents
+  Claude Code hands work to (OpenCode, Freehand, or any command). It keeps each
+  run's output and status on disk, gives Claude a short summary instead of a
+  log to poll, serves the runs as a phone-friendly live view, and can send
+  [ntfy](https://ntfy.sh) notifications when a run finishes or goes quiet.
+  The `/delegate` skill teaches Claude the workflow.
+
 Plus a small Windows-only helper:
 
 - **[claude-focus](docs/claude-focus.md)** — brings the Claude desktop app to
@@ -26,7 +35,7 @@ Plus a small Windows-only helper:
 ## Quick start
 
 ```sh
-# Build both binaries (they must end up in the same directory)
+# Build the binaries (claude-memsync and claude-memmerge must end up in the same directory)
 git clone https://github.com/MarimerLLC/claude-utils.git
 cd claude-utils
 go build -o bin/ ./cmd/...
@@ -52,16 +61,19 @@ Full instructions:
 |---|---|
 | `cmd/claude-memsync` | Daemon binary: lifecycle + watcher + sync loop |
 | `cmd/claude-memmerge` | Git custom merge driver for `MEMORY.md` |
+| `cmd/claude-delegate` | Supervise delegated agent runs; serve them read-only; notify |
 | `cmd/claude-focus` | Windows-only: focus or launch the Claude desktop app from a hotkey |
 | `internal/sync` | Mirror, reconcile, watcher loop, manifest, layout migration |
 | `internal/project` | Project fingerprinting (path resolution, key derivation, per-PC index) |
 | `internal/merge` | Section-block parser + 3-way semantic merge |
 | `internal/distill` | Distilled-memory catalog index + reconcile |
+| `internal/delegate` | Run supervisor, run store, viewer server + embedded page, ntfy notifier |
 | `internal/gitwt` | Wrapper around the `git` CLI scoped to the sync work-tree |
 | `internal/config` | Config load/save (`~/.claudesync/config.json`) |
 | `internal/proc` | Cross-platform helper that hides child-process console windows on Windows |
 | `internal/version` | Version resolution from `-ldflags` override or embedded VCS info |
-| `skills/` | `/distill` and `/distill-apply` Claude Code skills |
+| `scripts/` | Setup helpers (`register-claude-delegate-viewer.ps1`: viewer as a Windows scheduled task) |
+| `skills/` | `/distill`, `/distill-apply` and `/delegate` Claude Code skills |
 | `.githooks/` | Shared git hooks (pre-commit gofmt check) |
 
 ## Development
@@ -111,7 +123,7 @@ After 1.0 the standard SemVer rules kick in (breaking → major, additive → mi
    `v0.1.8`, target `main`, fill in title and notes, **Publish**).
 
 3. Publishing the Release fires `.github/workflows/release.yml`, which
-   cross-compiles both binaries for {linux, darwin, windows} ×
+   cross-compiles `claude-memsync`, `claude-memmerge` and `claude-delegate` for {linux, darwin, windows} ×
    {amd64, arm64} (plus `claude-focus.exe` for Windows), stamps the version in via `-ldflags`, packages each
    target as `claude-utils-v0.1.8-<os>-<arch>.{tar.gz,zip}`, generates
    `SHA256SUMS`, and uploads everything to the Release. ~1 minute.
