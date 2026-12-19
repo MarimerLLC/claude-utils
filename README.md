@@ -72,6 +72,7 @@ Full instructions:
 | `internal/config` | Config load/save (`~/.claudesync/config.json`) |
 | `internal/proc` | Cross-platform helper that hides child-process console windows on Windows |
 | `internal/version` | Version resolution from `-ldflags` override or embedded VCS info |
+| `scripts/` | Setup helpers (`register-claude-delegate-viewer.ps1`: viewer as a Windows scheduled task) |
 | `skills/` | `/distill`, `/distill-apply` and `/delegate` Claude Code skills |
 | `.githooks/` | Shared git hooks (pre-commit gofmt check) |
 

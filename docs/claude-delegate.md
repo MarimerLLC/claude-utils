@@ -26,13 +26,23 @@ in tokens each time.
   finishes or fails, and one when a run has printed nothing for a while (a
   hung test, a stuck tool call), so you hear about it without watching.
 
-## Build
+## Install
+
+Take `claude-delegate` from a release archive (every platform is included), or build it:
 
 ```sh
 go build -o bin/ ./cmd/claude-delegate
 ```
 
-Release archives include `claude-delegate` for every platform.
+Put it somewhere on your `PATH` (e.g. `~/.local/bin`), so Claude Code can call
+`claude-delegate` by name. Then, per machine:
+
+1. Optionally write `~/.claude-delegate/config.json` ([Configuration](#configuration)).
+2. Start the viewer and keep it running ([Watch from another device](#watch-from-another-device)).
+3. Optionally publish it on your tailnet with `tailscale serve`.
+
+`claude-delegate run` works without the viewer: runs are recorded either way,
+and the viewer shows them whenever it is running.
 
 ## Run something
 
@@ -102,9 +112,21 @@ Then open `https://<host>.<tailnet>.ts.net:7788/` on your phone. To see
 several workstations from one page, list the others under `peers` in each
 machine's config. The page links to the machine that holds each log.
 
-Run `serve` at logon so the page is always there:
+Keep `serve` running so the page is always there:
 
-- **Windows:** put a launcher in the Startup folder
+- **Windows, whether or not anyone is logged in** (recommended for a machine you
+  drive remotely, e.g. through Claude Code Remote Control): from an elevated
+  PowerShell in a checkout of this repo, run
+
+  ```powershell
+  .\scripts\register-claude-delegate-viewer.ps1   # -Exe <path> if not in ~\.local\bin
+  ```
+
+  It asks for your Windows password (not a PIN) and registers the scheduled
+  task "Claude Delegate Viewer": it runs as you with a stored credential, starts at
+  boot, and restarts the viewer within 15 minutes if it exits. It also removes the
+  Startup-folder launcher below if you had one. Re-run it after a password change.
+- **Windows, only while you are logged in:** put a launcher in the Startup folder
   (`shell:startup`), for example `claude-delegate-serve.vbs`:
 
   ```vb
@@ -113,7 +135,11 @@ Run `serve` at logon so the page is always there:
 
 - **Linux:** a systemd user unit (`~/.config/systemd/user/claude-delegate.service`)
   with `ExecStart=%h/bin/claude-delegate serve`, then
-  `systemctl --user enable --now claude-delegate`.
+  `systemctl --user enable --now claude-delegate`
+  (and `loginctl enable-linger` to keep it running without a login).
+
+`tailscale serve --bg` is stored by the Tailscale service, so the tailnet address
+keeps working after a reboot without anyone logged in.
 
 ## Configuration
 
