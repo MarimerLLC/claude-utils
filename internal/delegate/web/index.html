@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Delegated runs</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <a id="home" href="#/">Delegated runs</a>
+  <span id="machine"></span>
+</header>
+<main>
+  <section id="list-view" hidden>
+    <p id="peer-errors" class="warn" hidden></p>
+    <ul id="runs"></ul>
+    <p id="empty" class="muted" hidden>No runs yet. Start one with <code>claude-delegate run</code>.</p>
+  </section>
+  <section id="run-view" hidden>
+    <div class="run-head">
+      <h1 id="run-title"></h1>
+      <div id="run-meta" class="meta"></div>
+      <details class="small"><summary class="muted">Command</summary>
+        <div id="run-cmd" class="muted mono"></div></details>
+    </div>
+    <div class="toolbar">
+      <label><input type="checkbox" id="follow" checked> Follow</label>
+      <label><input type="checkbox" id="wrap" checked> Wrap</label>
+      <a id="raw" target="_blank" rel="noopener">Raw log</a>
+    </div>
+    <p id="skipped" class="muted small" hidden></p>
+    <pre id="log" class="wrap"></pre>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
