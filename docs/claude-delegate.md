@@ -40,6 +40,9 @@ Put it somewhere on your `PATH` (e.g. `~/.local/bin`), so Claude Code can call
 1. Optionally write `~/.claude-delegate/config.json` ([Configuration](#configuration)).
 2. Start the viewer and keep it running ([Watch from another device](#watch-from-another-device)).
 3. Optionally publish it on your tailnet with `tailscale serve`.
+4. Install the `/delegate` skill so Claude Code uses `claude-delegate` when it
+   hands work to another agent: copy `skills/delegate` to `~/.claude/skills/`
+   (`%USERPROFILE%\.claude\skills\` on Windows).
 
 `claude-delegate run` works without the viewer: runs are recorded either way,
 and the viewer shows them whenever it is running.

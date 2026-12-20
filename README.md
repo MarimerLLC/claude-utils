@@ -44,6 +44,11 @@ go build -o bin/ ./cmd/...
 claude-memsync init --remote https://github.com/<you>/claude-sync.git
 claude-memsync install
 claude-memsync start
+
+# Supervise delegated agent runs (per PC): put bin/claude-delegate on PATH, then
+claude-delegate serve                                  # viewer on http://127.0.0.1:7788/
+claude-delegate run --title "fix #12" -- opencode run "..."
+cp -r skills/delegate ~/.claude/skills/                # the /delegate skill
 ```
 
 Full instructions:
@@ -54,6 +59,9 @@ Full instructions:
 - **Distilling lessons across projects** → [docs/distilling-memories.md](docs/distilling-memories.md)
   (installing the skills, the `/distill` and `/distill-apply` workflows,
   permissions, troubleshooting).
+- **Delegating to other coding agents** → [docs/claude-delegate.md](docs/claude-delegate.md)
+  (install, running agents under `claude-delegate run`, the viewer and keeping it
+  running with or without a logon, `tailscale serve`, peers, ntfy, configuration).
 
 ## Project layout
 
