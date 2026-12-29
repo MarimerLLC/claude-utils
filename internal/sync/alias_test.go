@@ -1,11 +1,14 @@
 package sync
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/MarimerLLC/claude-utils/internal/gitwt"
 	"github.com/MarimerLLC/claude-utils/internal/project"
 )
 
@@ -117,22 +120,7 @@ func TestAlias_SharesPlainFolderAcrossPCs(t *testing.T) {
 	l.Cfg.PruneLegacyDirs = true // must not prune B's own path dir
 	l.idx = pathIndex(lh, "S--src")
 	l.Cfg.ProjectAliases = map[string]string{"/home/me/src": `S:\src`}
-	tick := func() {
-		t.Helper()
-		m, err := LoadManifest(b.Dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		l.rebuildIndex(b, roots)
-		l.migrate(b, roots)
-		if _, err := Reconcile(roots, l.idx, m); err != nil {
-			t.Fatal(err)
-		}
-		if err := l.syncOnce(b, roots, true); err != nil {
-			t.Fatal(err)
-		}
-		l.refreshManifest(roots)
-	}
+	tick := func() { t.Helper(); aliasTick(t, l, b, roots) }
 	tick()
 	tick() // stable across rebuilds
 
@@ -187,5 +175,143 @@ func TestAlias_SharesPlainFolderAcrossPCs(t *testing.T) {
 	if readAt(t, a, smem+"one.md") != "one v2\n" || readMem(t, claude, lh, "one.md") != "one v2\n" ||
 		readAt(t, a, own+"one.md") != "one v2\n" {
 		t.Error("removing the alias lost memories")
+	}
+}
+
+// aliasFixture is PC B with ~/src (-home-me-src) about to be aliased to S:\src,
+// whose shared notes.md is already synced to B's materialized S--src folder.
+func aliasFixture(t *testing.T) (l *Loop, repo *gitwt.Repo, roots Roots) {
+	t.Helper()
+	_, _, b := conflictFixture(t)
+	commitAt(t, b, "projects/S--src/memory/notes.md", "shared v1\n", true)
+	roots = Roots{Claude: t.TempDir(), Mirror: filepath.Join(b.Dir, "projects")}
+	writeMem(t, roots.Claude, "S--src", "notes.md", "shared v1\n")
+	l = testLoop(b)
+	l.migState = NewMigrationState()
+	l.idx = pathIndex("S--src")
+	l.Cfg.ProjectAliases = map[string]string{"/home/me/src": `S:\src`}
+	return l, b, roots
+}
+
+func aliasTick(t *testing.T, l *Loop, repo *gitwt.Repo, roots Roots) {
+	t.Helper()
+	l.rebuildIndex(repo, roots)
+	m, err := LoadManifest(repo.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.migrate(repo, roots)
+	if _, err := Reconcile(roots, l.idx, m); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.syncOnce(repo, roots, true); err != nil {
+		t.Fatal(err)
+	}
+	l.refreshManifest(roots)
+}
+
+// A file cleared from the folder before aliasing was deleted from its old set,
+// not from the shared one.
+func TestAlias_EarlierLocalDeleteDoesNotReachSharedSet(t *testing.T) {
+	l, b, roots := aliasFixture(t)
+	writeMem(t, roots.Claude, "-home-me-src", "notes.md", "mine\n")
+	l.idx = pathIndex("S--src", "-home-me-src")
+	l.refreshManifest(roots)
+	if err := os.Remove(filepath.Join(roots.Claude, "-home-me-src", "memory", "notes.md")); err != nil {
+		t.Fatal(err)
+	}
+	aliasTick(t, l, b, roots)
+	if !memExists(t, roots.Mirror, "S--src", "notes.md") {
+		t.Fatal("aliasing deleted the shared memory")
+	}
+	if got := readMem(t, roots.Claude, "-home-me-src", "notes.md"); got != "shared v1\n" {
+		t.Errorf("aliased copy = %q", got)
+	}
+}
+
+// The materialized S--src copy is stale once the alias merges a newer version
+// into the key; it must not win the reconcile that follows.
+func TestAlias_NewerLocalVersionSurvivesStaleSibling(t *testing.T) {
+	l, b, roots := aliasFixture(t)
+	old := note("2026-01-01T00:00:00Z", "shared v1\n")
+	newer := note("2026-02-02T00:00:00Z", "mine, newer\n")
+	commitAt(t, b, "projects/S--src/memory/notes.md", old, true)
+	writeMem(t, roots.Claude, "S--src", "notes.md", old)
+	writeMem(t, roots.Claude, "-home-me-src", "notes.md", newer)
+	l.idx = pathIndex("S--src", "-home-me-src")
+	aliasTick(t, l, b, roots)
+	for _, p := range []string{
+		readMem(t, roots.Mirror, "S--src", "notes.md"),
+		readMem(t, roots.Claude, "S--src", "notes.md"),
+		readMem(t, roots.Claude, "-home-me-src", "notes.md"),
+	} {
+		if !strings.Contains(p, "mine, newer") {
+			t.Errorf("a copy lost the newer version:\n%s", p)
+		}
+	}
+}
+
+// Before B ever opens ~/src, a third PC's own set for that path must not be
+// brought down and then merged into the shared set.
+func TestAlias_UnopenedSourceDoesNotImportAnotherPCsSet(t *testing.T) {
+	l, b, roots := aliasFixture(t)
+	commitAt(t, b, "projects/-home-me-src/memory/private.md", "PC C's\n", true)
+	aliasTick(t, l, b, roots)
+	aliasTick(t, l, b, roots)
+	if memExists(t, roots.Mirror, "S--src", "private.md") {
+		t.Error("another PC's memory reached the shared set")
+	}
+	if memExists(t, roots.Claude, "-home-me-src", "private.md") {
+		t.Error("another PC's memory was materialized for the alias source")
+	}
+}
+
+func TestApplyAliases_WarnsWhenNotInEffect(t *testing.T) {
+	r := Roots{Mirror: t.TempDir()}
+	if w := ApplyAliases(r, pathIndex("S--src"), map[string]string{`s:\src`: "/home/me/src"}); len(w) != 1 {
+		t.Errorf("unknown source: warnings = %v", w)
+	}
+	idx := project.NewIndex()
+	idx.Set("-a", project.Entry{Key: testKey, Method: project.MethodRemote})
+	if w := ApplyAliases(r, idx, map[string]string{"/a": "/b"}); len(w) != 1 || keyOf(idx, "-a") != "-b" {
+		t.Errorf("git source: warnings = %v, key = %s", w, keyOf(idx, "-a"))
+	}
+}
+
+// A daemon that starts before the network is up syncs soon after it comes back,
+// not at the next pull tick.
+func TestRun_RetriesFailedInitialSync(t *testing.T) {
+	origin, _, b := conflictFixture(t)
+	away := origin + ".away"
+	if err := os.Rename(origin, away); err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error, 100)
+	l := testLoop(b)
+	l.Cfg.ClaudeProjectsDir = t.TempDir()
+	l.Cfg.DebounceMs, l.Cfg.PullIntervalSec = 10, 3600
+	l.startupRetry = 20 * time.Millisecond
+	l.OnFlush = func(_ bool, err error) { results <- err }
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- l.Run(ctx) }()
+	defer func() { cancel(); <-done }()
+
+	if err := <-results; err == nil {
+		t.Fatal("setup: initial sync succeeded without origin")
+	}
+	if err := os.Rename(away, origin); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.After(20 * time.Second)
+	for {
+		select {
+		case err := <-results:
+			if err == nil {
+				return
+			}
+		case <-deadline:
+			t.Fatal("never retried successfully")
+		}
 	}
 }

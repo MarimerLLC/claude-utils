@@ -11,8 +11,8 @@ import (
 )
 
 // ApplyAliases re-keys the local projects named in aliases (config.json's
-// projectAliases) onto the key they should share, and returns one message per
-// alias it had to ignore. It is for plain folders, which have no git identity to
+// projectAliases) onto the key they should share, and returns a message for
+// each alias that was ignored, isn't in effect yet, or looks like a mistake. It is for plain folders, which have no git identity to
 // line up across PCs: with {"~/src": "S:\\src"}, this PC's ~/src syncs with the
 // memories another PC keeps for S:\src.
 //
@@ -58,7 +58,12 @@ func ApplyAliases(r Roots, idx *project.Index, aliases map[string]string) (warni
 		}
 		e, ok := idx.Get(src)
 		if !ok {
-			continue // not opened on this PC yet
+			idx.Reserve(src)
+			warnings = append(warnings, fmt.Sprintf("project alias %s -> %s: no project folder %s in %s yet; it applies once that folder is opened in Claude (if it already was, check the spelling and case)", src, dst, src, r.Claude))
+			continue
+		}
+		if e.Method == project.MethodRemote || e.Method == project.MethodRoot {
+			warnings = append(warnings, fmt.Sprintf("project alias %s -> %s: this project is a git repo, which syncs with its other clones by itself; the alias overrides that", src, dst))
 		}
 		key := dst
 		if k, ok := readRedirect(r.Mirror, dst); ok {

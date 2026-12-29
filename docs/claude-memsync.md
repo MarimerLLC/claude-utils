@@ -149,8 +149,15 @@ Then restart the daemon (`claude-memsync stop`, `claude-memsync start`).
   afterwards edits and deletes sync both ways.
 - With three or more PCs, point every alias at the same path. An alias to a
   folder that is itself aliased is ignored, with a message in the daemon log.
+- It's for plain folders on both sides. If the folder is a git repo on the
+  other PC, its memories live under a `g-…`/`r-…` key: use that key (from the
+  other PC's `~/.claudesync/.state/index.json`) as the right side.
+- An alias that isn't in effect (folder never opened here, misspelled, chained)
+  is reported once in the daemon log.
 - The setting is per-PC and never synced. Removing it separates the folders
-  again: this PC keeps a copy of the memories under its own path.
+  again: this PC keeps a copy of the memories under its own path. Any memories
+  that were synced under that path before the alias are still in the sync repo
+  and come back too, including ones you deleted while the alias was on.
 - If the shared set was already copied to this PC under the other PC's name
   (`~/.claude/projects/S--src`), leave that folder there. It is kept in sync as
   another copy, so deleting its files deletes those memories everywhere.

@@ -53,10 +53,15 @@ func runInit(args []string) int {
 		return 1
 	}
 	cfg.MergeDriverPath = driver
-	if prev, err := config.Load(cfg.Path()); err == nil {
-		// Re-init (--force): without its aliases, an aliased project would be
-		// published again under its own path.
+	// Re-init (--force) rewrites config.json. Keep its aliases, or an aliased
+	// project would be published again under its own path.
+	switch prev, err := config.Load(cfg.Path()); {
+	case err == nil:
 		cfg.ProjectAliases = prev.ProjectAliases
+	case !errors.Is(err, fs.ErrNotExist):
+		fmt.Fprintln(os.Stderr, "init: can't read the existing config, and re-initializing would drop its projectAliases:", err)
+		fmt.Fprintln(os.Stderr, "init: fix or delete it, then run init again")
+		return 1
 	}
 
 	if err := bootstrap(cfg, *force); err != nil {

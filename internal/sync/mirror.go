@@ -118,6 +118,8 @@ func Reconcile(r Roots, idx *project.Index, manifest *Manifest) (SyncReport, err
 	//     would revive it as a second, permanently diverging copy;
 	//   - names of local projects missing from the index: still pending a cwd,
 	//     their key isn't known yet;
+	//   - names reserved for an alias whose project isn't here yet: the dir
+	//     belongs to another PC with the same path and no alias;
 	//   - pruned legacy dirs that only hold a redirect (FollowRedirects handles
 	//     any local project they belong to).
 	mirrorEntries, err := os.ReadDir(r.Mirror)
@@ -132,7 +134,7 @@ func Reconcile(r Roots, idx *project.Index, manifest *Manifest) (SyncReport, err
 		if _, ok := groups[name]; ok {
 			continue
 		}
-		if _, ok := idx.Get(name); ok {
+		if _, ok := idx.Get(name); ok || idx.Reserved(name) {
 			continue
 		}
 		if _, err := os.Stat(filepath.Join(r.Claude, name)); err == nil {

@@ -41,7 +41,18 @@ type Loop struct {
 	// incrementally (ErrNeedsReconcile); the next debounced flush reconciles
 	// before committing.
 	needReconcile bool
+
+	// startupRetry is the first delay before retrying a failed initial sync
+	// (default 15s). It doubles up to maxStartupRetry, then the pull tick takes
+	// over.
+	startupRetry time.Duration
+
+	// aliasWarned holds the alias messages already logged, so a standing one
+	// isn't repeated on every index build.
+	aliasWarned map[string]bool
 }
+
+const maxStartupRetry = 10 * time.Minute
 
 // Run blocks until ctx is canceled. Returns the first fatal error or nil
 // when ctx ends. Recoverable errors (transient git failures) are logged.
@@ -127,8 +138,15 @@ func (l *Loop) Run(ctx context.Context) error {
 	if _, err := Reconcile(roots, l.idx, manifest); err != nil {
 		reconErr = fmt.Errorf("reconcile: %w", err)
 	}
+	// A daemon started at boot can be up before the network is. Retry soon
+	// rather than leave this PC stale until the first pull tick.
+	var retry time.Duration // > 0 while the initial sync still has to succeed
 	if err := l.flush(repo, roots, true, reconErr); err != nil {
 		log.Println("initial flush:", err)
+		if retry = l.startupRetry; retry <= 0 {
+			retry = 15 * time.Second
+		}
+		debounce.Reset(retry)
 		if l.OnFlush != nil {
 			l.OnFlush(true, err)
 		}
@@ -186,8 +204,16 @@ func (l *Loop) Run(ctx context.Context) error {
 			err := l.flush(repo, roots, true, reconErr)
 			if err != nil {
 				log.Println("flush (local):", err)
+				if retry > 0 {
+					if retry *= 2; retry <= maxStartupRetry {
+						debounce.Reset(retry)
+					} else {
+						retry = 0
+					}
+				}
 			} else {
 				log.Println("synced local memory changes")
+				retry = 0
 			}
 			l.refreshManifest(roots)
 			l.rebuildDistilledIndex()
@@ -200,6 +226,10 @@ func (l *Loop) Run(ctx context.Context) error {
 			if pendingLocal {
 				continue // debounce will handle it
 			}
+			// Refresh the index so projects opened since startup (and any repo
+			// whose remote changed) resolve to the right key. This comes before
+			// loading the manifest, which it edits for projects that change key.
+			l.rebuildIndex(repo, roots)
 			// Safety net: re-walk the Claude tree to catch any watcher events
 			// missed by races (e.g., a new project dir and memory file created
 			// in rapid succession before the new dir's watcher was registered).
@@ -210,10 +240,7 @@ func (l *Loop) Run(ctx context.Context) error {
 				log.Println("load manifest:", err)
 				m = NewManifest()
 			}
-			// Refresh the index so projects opened since startup (and any repo
-			// whose remote changed) resolve to the right key, and import edits
-			// pre-upgrade PCs made to legacy dirs, before reconciling.
-			l.rebuildIndex(repo, roots)
+			// Import edits pre-upgrade PCs made to legacy dirs before reconciling.
 			l.migrate(repo, roots)
 			var reconErr error
 			if _, err := Reconcile(roots, l.idx, m); err != nil {
@@ -622,7 +649,13 @@ func (l *Loop) migrate(repo *gitwt.Repo, roots Roots) {
 // that moved onto a new key.
 func (l *Loop) followRedirects(repo *gitwt.Repo, roots Roots, idx *project.Index, before map[string]project.Entry) []string {
 	for _, w := range ApplyAliases(roots, idx, l.Cfg.ProjectAliases) {
-		log.Println(w)
+		if !l.aliasWarned[w] {
+			if l.aliasWarned == nil {
+				l.aliasWarned = map[string]bool{}
+			}
+			l.aliasWarned[w] = true
+			log.Println(w)
+		}
 	}
 	if moved := FollowRedirects(roots, idx); len(moved) > 0 {
 		log.Printf("following moved-to redirects for %d project(s): %s", len(moved), strings.Join(moved, ", "))
@@ -636,9 +669,29 @@ func (l *Loop) followRedirects(repo *gitwt.Repo, roots Roots, idx *project.Index
 		log.Println(e)
 	}
 	if len(adopted) > 0 {
+		l.forgetInManifest(adopted)
 		log.Printf("re-keyed %d project(s), merging their local copies into the new key: %s", len(adopted), strings.Join(adopted, ", "))
 	}
 	return adopted
+}
+
+// forgetInManifest drops projects that moved to another key from the saved
+// manifest, so the next Reconcile can't take a file they lack for a delete.
+func (l *Loop) forgetInManifest(locals []string) {
+	m, err := LoadManifest(l.Cfg.SyncDir)
+	if err != nil {
+		return // callers fall back to an empty manifest: no delete detection
+	}
+	changed := false
+	for _, lh := range locals {
+		changed = m.ForgetProject(lh) || changed
+	}
+	if !changed {
+		return
+	}
+	if err := m.Save(l.Cfg.SyncDir); err != nil {
+		log.Println("save manifest:", err)
+	}
 }
 
 // rebuildIndex refreshes the localHash → fingerprint-key mapping from the

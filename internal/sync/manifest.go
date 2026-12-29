@@ -100,6 +100,21 @@ func (m *Manifest) Len() int { return len(m.files) }
 // Add records a file as present.
 func (m *Manifest) Add(rel string) { m.files[rel] = struct{}{} }
 
+// ForgetProject drops every file of one local project, and reports whether there
+// were any. A project that moves to another key needs this: its entries describe
+// the old key's set, and read against the new one, a file missing locally would
+// look like the user deleting it from there.
+func (m *Manifest) ForgetProject(localHash string) bool {
+	found := false
+	for rel := range m.files {
+		if strings.HasPrefix(rel, localHash+"/") {
+			delete(m.files, rel)
+			found = true
+		}
+	}
+	return found
+}
+
 // BuildFromClaudeTree walks claudeRoot and returns a manifest with every
 // existing memory file. Used to refresh the manifest after each successful
 // sync and to bootstrap on first run.
