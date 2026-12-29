@@ -97,6 +97,11 @@ func FollowRedirects(r Roots, idx *project.Index) []string {
 // held and has since deleted is removed locally. Reconcile then only has to
 // bring down the key's other files and send up anything new.
 //
+// Other local projects already on the key get the merged result too, where they
+// were in sync with it. Otherwise their now stale copies would look like edits.
+// Callers must also drop the adopted projects from the manifest (see
+// Manifest.ForgetProject) before the next Reconcile.
+//
 // A project whose adoption fails is put back on its old key (so reconcile
 // can't clobber the new one) and retried on the next index build. It returns
 // the local project dirs it adopted.
@@ -116,7 +121,13 @@ func AdoptRekeyed(r Roots, before map[string]project.Entry, idx *project.Index, 
 		if !had || old.Key == cur.Key {
 			continue
 		}
-		if err := adoptLocalCopies(r, localHash, old.Key, cur.Key, opt, &rep); err != nil {
+		var siblings []string
+		for _, lh := range idx.LocalsFor(cur.Key) {
+			if lh != localHash {
+				siblings = append(siblings, lh)
+			}
+		}
+		if err := adoptLocalCopies(r, localHash, siblings, old.Key, cur.Key, opt, &rep); err != nil {
 			idx.Set(localHash, old)
 			rep.Errors = append(rep.Errors, fmt.Sprintf("re-key %s %s -> %s: %v (kept old key)", localHash, old.Key, cur.Key, err))
 			continue
@@ -126,7 +137,7 @@ func AdoptRekeyed(r Roots, before map[string]project.Entry, idx *project.Index, 
 	return adopted, rep
 }
 
-func adoptLocalCopies(r Roots, localHash, oldKey, key string, opt MigrateOptions, rep *SyncReport) error {
+func adoptLocalCopies(r Roots, localHash string, siblings []string, oldKey, key string, opt MigrateOptions, rep *SyncReport) error {
 	localMem := filepath.Join(r.Claude, localHash, "memory")
 	keyMem := filepath.Join(r.Mirror, key, "memory")
 	entries, err := os.ReadDir(localMem)
@@ -149,8 +160,22 @@ func adoptLocalCopies(r Roots, localHash, oldKey, key string, opt MigrateOptions
 		oldRel := filepath.ToSlash(filepath.Join(oldKey, "memory", name))
 		rel := filepath.ToSlash(filepath.Join(key, "memory", name))
 		kp := filepath.Join(keyMem, name)
+		hadBefore, before := readIfExists(kp)
 		if err := importVersion(kp, local, oldRel, rel, opt, rep); err != nil {
 			return err
+		}
+		if hadBefore {
+			if _, now := readIfExists(kp); !bytes.Equal(now, before) {
+				for _, sib := range siblings {
+					sp := filepath.Join(r.Claude, sib, "memory", name)
+					if ok, b := readIfExists(sp); ok && bytes.Equal(b, before) {
+						if err := writeFile(sp, now); err != nil {
+							return err
+						}
+						rep.CopiedToClaude = append(rep.CopiedToClaude, filepath.ToSlash(filepath.Join(sib, "memory", name)))
+					}
+				}
+			}
 		}
 		switch exists, keyCopy := readIfExists(kp); {
 		case !exists:

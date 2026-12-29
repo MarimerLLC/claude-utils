@@ -15,7 +15,8 @@ import (
 // values encode this machine's paths, so the index never propagates across
 // workstations (it lives under .state/, which is gitignored).
 type Index struct {
-	byLocal map[string]Entry
+	byLocal  map[string]Entry
+	reserved map[string]bool // see Reserve; in memory only
 }
 
 // Entry is one project's resolved identity.
@@ -103,6 +104,12 @@ func resolveEntry(claudeProjectsDir, localHash string, prev *Index) (entry Entry
 	if prev != nil {
 		old, hadOld = prev.byLocal[localHash]
 	}
+	if old.Method == MethodAlias {
+		// An alias comes from the config, not from the project, and is
+		// re-applied after every build. Never carry it over here, or removing it
+		// from the config would have no effect.
+		old, hadOld = Entry{}, false
+	}
 	if hadOld && stamp != "" && old.Stamp == stamp && old.Method != MethodPath {
 		// Nothing Claude records about this project changed. Path-keyed entries
 		// are always re-resolved: decoding the folder name (below) can key them
@@ -147,6 +154,19 @@ func isDir(p string) bool {
 // Set records an entry directly. Reconcile uses it for path-keyed projects it
 // materializes from the mirror, so later events for them resolve from cache.
 func (idx *Index) Set(localHash string, e Entry) { idx.byLocal[localHash] = e }
+
+// Reserve marks a local project directory that isn't on this PC yet but already
+// has another key waiting for it (an alias), so the mirror directory that
+// happens to carry its name must not be materialized as that project.
+func (idx *Index) Reserve(localHash string) {
+	if idx.reserved == nil {
+		idx.reserved = map[string]bool{}
+	}
+	idx.reserved[localHash] = true
+}
+
+// Reserved reports whether Reserve was called for localHash.
+func (idx *Index) Reserved(localHash string) bool { return idx.reserved[localHash] }
 
 // LocalsFor returns the local project directories that map to key. Usually one,
 // but a repo checked out at two paths on the same machine yields several — all of

@@ -31,8 +31,9 @@ of its own — just a git remote you can push to.
   daemon fingerprints each project (by its git remote URL, falling back to the
   root-commit SHA) and keys the sync repo by that fingerprint rather than the
   local path. Non-git directories keep the old path-based key and only merge
-  across PCs that use identical paths. (See [How it works](#how-it-works) and
-  [Limitations](#limitations--known-issues).)
+  across PCs that use identical paths, unless you
+  [alias them](#sharing-a-plain-folder-across-different-paths). (See
+  [How it works](#how-it-works) and [Limitations](#limitations--known-issues).)
 
 ## Setup
 
@@ -112,12 +113,54 @@ claude-memsync status
   requires admin even for per-user logon tasks, so the Startup folder is the
   simpler path.)
 - **Linux**: writes a systemd user unit at
-  `~/.config/systemd/user/claude-memsync.service` and enables it.
+  `~/.config/systemd/user/claude-memsync.service` and enables it. To also run
+  it from boot, before you log in, turn on lingering once:
+  `loginctl enable-linger`. **Installed with v0.5.0 or earlier?** That unit was
+  enabled under a target that doesn't exist for user services, so it never
+  auto-started. Upgrade the binaries, then run `claude-memsync uninstall`,
+  `install` and `start` to replace it.
 - **macOS**: writes a launchd plist at
   `~/Library/LaunchAgents/claude-memsync.plist`.
 
 All three run as your logged-in user, with full access to your credential vault
 and SSH keys. None require root.
+
+## Sharing a plain folder across different paths
+
+Git repos line up across PCs by themselves. A plain folder, such as the parent
+folder you keep all your repos in, has no identity except its path, so
+`S:\src` on one PC and `~/src` on another keep separate memories. To make them
+share one set, add an alias to `~/.claudesync/config.json` on **one** of the
+PCs, from its own path to the path the other PC uses:
+
+```json
+"projectAliases": {
+  "~/src": "S:\\src"
+}
+```
+
+Then restart the daemon (`claude-memsync stop`, `claude-memsync start`).
+
+- The left side is a folder on this PC; a leading `~` is your home directory.
+  The right side is the other PC's full path (backslashes doubled, as JSON
+  requires), spelled as in its `~/.claude/projects` folder name, including
+  case. That folder name (`S--src`) works too, on either side.
+- Memories this PC already has for the folder are merged into the shared set;
+  afterwards edits and deletes sync both ways.
+- With three or more PCs, point every alias at the same path. An alias to a
+  folder that is itself aliased is ignored, with a message in the daemon log.
+- It's for plain folders on both sides. If the folder is a git repo on the
+  other PC, its memories live under a `g-…`/`r-…` key: use that key (from the
+  other PC's `~/.claudesync/.state/index.json`) as the right side.
+- An alias that isn't in effect (folder never opened here, misspelled, chained)
+  is reported once in the daemon log.
+- The setting is per-PC and never synced. Removing it separates the folders
+  again: this PC keeps a copy of the memories under its own path. Any memories
+  that were synced under that path before the alias are still in the sync repo
+  and come back too, including ones you deleted while the alias was on.
+- If the shared set was already copied to this PC under the other PC's name
+  (`~/.claude/projects/S--src`), leave that folder there. It is kept in sync as
+  another copy, so deleting its files deletes those memories everywhere.
 
 ## Lifecycle commands
 
@@ -364,7 +407,7 @@ configured in your environment:
 - **HTTPS with Git Credential Manager** (`gh auth login` on Windows populates
   this): zero extra setup.
 - **SSH**: ensure `ssh-agent` is running for your user session and your key is
-  loaded. On Linux, `systemctl --enable-linger <user>` keeps the user instance
+  loaded. On Linux, `loginctl enable-linger` keeps the user instance
   running across logoffs if you want sync activity while not logged in.
 - **PAT in URL** (`https://<token>@github.com/...`): works but the token ends up
   in `~/.claudesync/.git/config`. Not recommended.
@@ -383,7 +426,7 @@ If that works without prompting, the daemon will too.
   by their remote URL (or root-commit SHA), so opening the same repo at different
   paths on different PCs still merges. A non-git directory falls back to a
   path-based key, so it only merges across PCs that use the identical absolute
-  path.
+  path, or that [alias it](#sharing-a-plain-folder-across-different-paths).
 - **Upgrading from a path-keyed layout**: an upgraded daemon imports the existing
   path-keyed mirror directories into their fingerprint keys, merging any that
   collapse to the same key, and keeps importing edits that not-yet-upgraded PCs
