@@ -103,6 +103,12 @@ func resolveEntry(claudeProjectsDir, localHash string, prev *Index) (entry Entry
 	if prev != nil {
 		old, hadOld = prev.byLocal[localHash]
 	}
+	if old.Method == MethodAlias {
+		// An alias comes from the config, not from the project, and is
+		// re-applied after every build. Never carry it over here, or removing it
+		// from the config would have no effect.
+		old, hadOld = Entry{}, false
+	}
 	if hadOld && stamp != "" && old.Stamp == stamp && old.Method != MethodPath {
 		// Nothing Claude records about this project changed. Path-keyed entries
 		// are always re-resolved: decoding the folder name (below) can key them

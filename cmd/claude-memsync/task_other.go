@@ -12,6 +12,28 @@ import (
 	"github.com/kardianos/service"
 )
 
+// systemdUserUnit replaces kardianos/service's built-in unit, which is always
+// WantedBy=multi-user.target. That target only exists in the system manager: a
+// user unit enabled under it reports "enabled" but never starts at login (or at
+// boot, with lingering on). User units belong under default.target.
+//
+// Ignored on macOS, where launchd is used.
+const systemdUserUnit = `[Unit]
+Description={{.Description}}
+ConditionFileIsExecutable={{.Path|cmdEscape}}
+StartLimitIntervalSec=5
+StartLimitBurst=10
+
+[Service]
+ExecStart={{.Path|cmdEscape}}{{range .Arguments}} {{.|cmd}}{{end}}
+Restart=always
+RestartSec=120
+EnvironmentFile=-/etc/sysconfig/{{.Name}}
+
+[Install]
+WantedBy=default.target
+`
+
 func userSvc(configPath string) (service.Service, error) {
 	if configPath == "" {
 		configPath = defaultConfigPath()
@@ -21,6 +43,7 @@ func userSvc(configPath string) (service.Service, error) {
 		cfg.Option = service.KeyValue{}
 	}
 	cfg.Option["UserService"] = true
+	cfg.Option["SystemdScript"] = systemdUserUnit
 	prg := &program{configPath: configPath}
 	return service.New(prg, cfg)
 }

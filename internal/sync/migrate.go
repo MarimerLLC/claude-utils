@@ -127,6 +127,12 @@ func MigrateLayout(r Roots, idx *project.Index, opt MigrateOptions) (SyncReport,
 		if entry.Key == localHash {
 			continue // path fallback — already at its final key
 		}
+		if entry.Method == project.MethodAlias {
+			// The mirror dir named after this project isn't a legacy copy of the
+			// alias's key: another PC with the same path and no alias may be using
+			// it. Leave it alone; AdoptRekeyed already merged this PC's copies.
+			continue
+		}
 		oldProj := filepath.Join(r.Mirror, localHash)
 		oldMem := filepath.Join(oldProj, "memory")
 		entries, err := os.ReadDir(oldMem)

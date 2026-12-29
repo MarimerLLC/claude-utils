@@ -46,6 +46,12 @@ type Config struct {
 	// the repo runs a fingerprint-aware version: an older daemon treats the
 	// deletion as the user deleting those memories and removes its local copies.
 	PruneLegacyDirs bool `json:"pruneLegacyDirs,omitempty"`
+
+	// ProjectAliases makes a project on this PC share the memories of a project
+	// that lives at a different path on another PC: local path → the other PC's
+	// path (or its project folder name). Meant for plain folders; git repos
+	// already line up by fingerprint. See sync.ApplyAliases.
+	ProjectAliases map[string]string `json:"projectAliases,omitempty"`
 }
 
 // Defaults returns a Config populated with platform-appropriate defaults.

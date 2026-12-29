@@ -614,12 +614,16 @@ func (l *Loop) migrate(repo *gitwt.Repo, roots Roots) {
 	}
 }
 
-// followRedirects applies the moved-to redirects other PCs left for projects
-// idx still keys by path, then adopts every project whose key changed since
-// before (redirected, decoded from its folder name, or re-fingerprinted) so its
+// followRedirects applies the configured project aliases and the moved-to
+// redirects other PCs left for projects idx still keys by path, then adopts
+// every project whose key changed since before (aliased, redirected, decoded
+// from its folder name, or re-fingerprinted) so its
 // stale local copies can't overwrite the key's newer ones. Returns the projects
 // that moved onto a new key.
 func (l *Loop) followRedirects(repo *gitwt.Repo, roots Roots, idx *project.Index, before map[string]project.Entry) []string {
+	for _, w := range ApplyAliases(roots, idx, l.Cfg.ProjectAliases) {
+		log.Println(w)
+	}
 	if moved := FollowRedirects(roots, idx); len(moved) > 0 {
 		log.Printf("following moved-to redirects for %d project(s): %s", len(moved), strings.Join(moved, ", "))
 	}

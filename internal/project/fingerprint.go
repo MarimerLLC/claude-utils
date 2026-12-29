@@ -21,6 +21,9 @@ const (
 	// MethodMoved: a path-keyed project following the redirect another PC left
 	// when it pruned the project's legacy mirror dir (see sync.FollowRedirects).
 	MethodMoved Method = "moved"
+	// MethodAlias: keyed by an explicit projectAliases entry in this PC's
+	// config (see sync.ApplyAliases).
+	MethodAlias Method = "alias"
 )
 
 // Key prefixes distinguish fingerprint keys from legacy path keys (which start
